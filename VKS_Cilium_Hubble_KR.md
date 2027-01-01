@@ -190,7 +190,10 @@ Cilium **1.19.4**(애드온 저장소 v3.7.0+20260618)에서 다음이 추가됐
 
 VKS에는 **Prometheus 애드온**이 있고, 3.7에서 **Prometheus Operator가 선택적 서브컴포넌트**로 제공됩니다(기본 비활성, `prometheus-operator: true`로 활성). 활성화하면 CRD 기반으로 `ServiceMonitor` / `PodMonitor` / `PrometheusRule`을 쓸 수 있습니다. 🅑
 
-> ❓ **미결:** Hubble 메트릭을 켜는 값(업스트림의 `hubble.metrics.enabled` 계열)이 VKS `AddonConfig` 스키마에 노출되는지는 공식 문서의 설정 표(2-1)에 **없습니다.** 스키마 검증이 있는 구조라 임의의 Helm 값이 통과한다고 가정하면 안 됩니다.
+> 🔄 **2027-01-01 확인:** VKS 3.7+ 용 Cilium 문서의 「All Features Enabled」 예시에 **`hubble.metrics.enabled: true`** 가 들어 있습니다. 설정 표에는 여전히 없습니다. 그 예시는 kube-proxy 를 끈 클러스터 전용이라, 켠 클러스터에서도 통과하는지는 확인하지 못했습니다. agent·operator 메트릭(`prometheus.enabled` 기본 `false`, `operator.prometheus.enabled` 기본 `true`)은 표에 명시돼 있고 kube-proxy 조건이 없습니다. 🅑
+> 출처: [Cilium CNI Add-On for VKS 3.7 and later](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-consumption/latest/managing-vsphere-kuberenetes-service-clusters-and-workloads/provisioning-tkg-service-clusters/create-a--cluster-using-the-cilium-cni-addon-package-for-vks/cilium-37.html)
+>
+> ❓ ~~**미결**~~ → **일부 해소** (2027-01-01, 위 참조): Hubble 메트릭을 켜는 값(업스트림의 `hubble.metrics.enabled` 계열)이 VKS `AddonConfig` 스키마에 노출되는지는 공식 문서의 설정 표(2-1)에 **없습니다.** 스키마 검증이 있는 구조라 임의의 Helm 값이 통과한다고 가정하면 안 됩니다.
 >
 > **확인 방법** — 실환경에서 `AddonConfigDefinition`의 스키마를 직접 읽으세요. 문서에 없는 값을 추측으로 넣지 말고, 스키마가 정본입니다.
 > ```bash
