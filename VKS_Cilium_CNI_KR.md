@@ -46,8 +46,11 @@ VKS의 전략적 기본 CNI는 여전히 **Antrea**입니다. Calico가 함께 �
 | v3.7.0+20260723 | **1.19.5** (`1.19.5+vmware.2-vks.1`) | 패치 갱신 |
 | v3.7.0+20260827 · 20260924 | **1.20.0** (`1.20.0+vmware.1-vks.1`) | 1.20 계열로 올라감 |
 | v3.8.0+20261021 | **1.20.1** (`1.20.1+vmware.1-vks.1`) | Go 의존성·기반 이미지 취약점 갱신, Go Native FIPS 빌드. 1.19.x 에서 바로 업그레이드. 지원 VKr 표의 분류는 **Ecosystem** |
+| v3.8.0+20261118 | **1.20.1** (`1.20.1+vmware.4-vks.1`) | 업스트림 판은 그대로이고 패키지 빌드 번호가 올라감(변경 설명 없음). 지원 VKr 1.35·1.36·1.37 (2027-01-01 확인). VKS 3.8.1 의 기본 애드온 저장소 |
 
 > 🔄 **업스트림과의 간격 (2026-11-03 확인, GitHub cilium/cilium releases):** 업스트림 최신 패치는 **1.19.10**(2026-10-23), 안정 최신 계열은 **1.20.4**, 다음 계열 **1.21.0-pre.4**(2026-11-02, BPF 마스커레이딩 기본 활성화 예정)입니다. VKS 3.8 애드온(v3.8.0+20261021)의 Cilium 은 **1.20.1+vmware.1-vks.1** 로, 업스트림 1.20.4 보다 3패치 뒤입니다 (9.1 VKS Add-ons Release Notes, Last Updated 2026-10-26).
+>
+> 🔄 **2027-01-01 재확인:** 업스트림은 **1.20.6**·1.19.12 (2026-12-17), 1.21.0-pre.5 (2026-12-03) 까지 나왔습니다. 릴리스 노트에서 확인한 최신 VKS 애드온(v3.8.0+20261118)은 여전히 1.20.1 기반이라 간격이 ~~3패치~~ → **5패치**로 벌어졌습니다. Ecosystem 티어의 취약점 수정은 커뮤니티가 내고 Broadcom 은 그 뒤 패키징을 맡으므로, 업스트림 보안 공지를 직접 챙겨야 합니다 🅑.
 
 ### 전제 조건 🅑
 
@@ -100,7 +103,7 @@ spec:
       selector:
         matchLabels:
           cluster.x-k8s.io/cluster-name: <cluster-name>
-      stopMatchingBehavior: Retain
+  stopMatchingBehavior: Retain
 ```
 
 ```bash
@@ -109,6 +112,40 @@ kubectl get addoninstall <cluster-name>-cilium -n <cluster-namespace>
 ```
 
 `constraints.expression`은 CEL입니다. 「이 클러스터의 CNI 참조가 cilium이고, K8s 버전이 1.35.0 이상일 때만」이라는 뜻이라, 조건을 벗어난 클러스터에 실수로 붙는 것을 막아 줍니다.
+
+> 🔄 위 예시의 `stopMatchingBehavior` 위치를 ~~`clusters[]` 안~~ → **`spec` 바로 아래**로 바로잡았습니다 (2027-01-01 확인, [Cilium 애드온 문서의 예시](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-service-administration-and-development/9-0/managing-vsphere-kuberenetes-service-clusters-and-workloads/installing-standard-packages-on-tkg-service-clusters/installing-standard-packages-on-tkg-cluster-using-tkr-for-vsphere-8-x/using-the-cilium-cni-addon-package(2).html)). 이전 예시를 복사해 쓰고 있다면 들여쓰기를 확인하세요. 🅑
+
+> 🔄 **위 매니페스트는 VKS 3.6 문서 기준입니다. VKS 3.7 이상은 kube-proxy 유무에 따라 `AddonInstall` 이 둘로 갈립니다** (2027-01-01 확인, [Cilium CNI Add-On for VKS 3.7 and later](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-consumption/latest/managing-vsphere-kuberenetes-service-clusters-and-workloads/provisioning-tkg-service-clusters/create-a--cluster-using-the-cilium-cni-addon-package-for-vks/cilium-37.html)). 🅑
+>
+> | | kube-proxy 켬 | kube-proxy 끔 |
+> |---|---|---|
+> | 문서 예시 이름 | `<cluster-name>-cilium-with-kubeproxy` | `<cluster-name>-cilium-without-kubeproxy` |
+> | `constraints.expression` | `cluster.cniRefName() == 'cilium' && cluster.kubeProxyConfiguration().enabled == true` | `cluster.cniRefName() == 'cilium' && cluster.kubeProxyConfiguration().enabled == false` |
+> | 필수 어노테이션 | 없음 | `addons.kubernetes.vmware.com/package-install-destination: supervisor` |
+
+kube-proxy 를 끄는 클러스터용 매니페스트 (VKS 3.7+) 🅑
+
+```yaml
+apiVersion: addons.kubernetes.vmware.com/v1alpha1
+kind: AddonInstall
+metadata:
+  annotations:
+    addons.kubernetes.vmware.com/package-install-destination: supervisor
+  name: <cluster-name>-cilium-without-kubeproxy
+  namespace: <cluster-namespace>
+spec:
+  addonRef:
+    name: cilium
+  clusters:
+    - constraints:
+        expression: "cluster.cniRefName() == 'cilium' && cluster.kubeProxyConfiguration().enabled == false"
+      selector:
+        matchLabels:
+          cluster.x-k8s.io/cluster-name: <cluster-name>
+  stopMatchingBehavior: Retain
+```
+
+어노테이션이 필요한 이유는 순서 문제입니다. kube-proxy 가 없으면 부트스트랩 중에 ClusterIP 를 풀어 줄 DNAT 규칙도 없습니다. 그래서 Cilium 의 `PackageInstall` 을 워크로드 클러스터 안이 아니라 **Supervisor 쪽**에 두고 설치합니다. 🅑
 
 ### 🔴 Step 1의 지뢰 — 클러스터를 지워도 `AddonInstall`은 안 지워진다
 
@@ -147,6 +184,20 @@ kubectl patch addoninstall <addoninstall-name> -n <addoninstall-namespace> --typ
 | `hubble.relay.enabled` | boolean | `false` | 플로우 집계용 Hubble Relay 배포 |
 | `hubble.ui.enabled` | boolean | `false` | Hubble UI 대시보드 (**Relay 필요**) |
 | `hubble.ui.service.type` | string | `ClusterIP` | UI 서비스 타입 (ClusterIP / NodePort / LoadBalancer) |
+| `prometheus.enabled` | boolean | `false` | agent 파드의 Prometheus 메트릭 (3.7+ 문서) |
+| `operator.prometheus.enabled` | boolean | `true` | operator 파드의 Prometheus 메트릭 (3.7+ 문서) |
+| `policyEnforcementMode` | string | `default` | 정책 시행 모드 `default` / `always` / `never` (3.7+ 문서) |
+
+아래 값은 **kube-proxy 를 끈 클러스터에서만** 통과합니다 (3.7+ 문서, 2027-01-01 확인). 기본값은 모두 꺼짐입니다. 🅑
+
+| 값 경로 | 용도 |
+|---|---|
+| `l7Proxy` | Envoy 기반 L7 정책 (`cilium-envoy` DaemonSet 배포) |
+| `ingressController.enabled` | Ingress 컨트롤러 |
+| `egressGateway.enabled` | Egress Gateway (`bpf.masquerade` 필요) |
+| `gatewayAPI.enabled` | Gateway API 컨트롤러 (VKr 1.36+ 는 7절의 충돌 주의) |
+| `bpf.masquerade` | eBPF 마스커레이딩 |
+| `loadBalancer.acceleration` | XDP 가속 `disabled` / `native` / `best-effort` |
 
 ```yaml
 apiVersion: addons.kubernetes.vmware.com/v1alpha1
@@ -175,6 +226,8 @@ metadata:
 ```
 
 > `AddonConfig`는 **클러스터 생성 전에 미리** 만들어도 되고, 생성 후에 수정해도 됩니다. Hubble을 나중에 켜는 시나리오가 여기에 해당합니다.
+>
+> ⚠️ **기존 `AddonConfig` 수정이 거절되면 VKS 버전을 보세요.** 시스템이 붙인 라벨이 빠진 매니페스트를 `kubectl apply -f` 하면 검증 웹훅이 「Only the values field is editable」로 거절하는 문제가 있었고, **VKS 3.8.1 에서 수정**됐습니다 (2027-01-01 확인, VKS 3.8 Release Notes). 🅑
 
 ### Step 3. `bootstrapAddons` 변수로 CNI를 Cilium으로 선택
 
@@ -289,7 +342,25 @@ Cilium의 eBPF 서비스 구현으로 kube-proxy를 대체하는 구성입니다
 | CNI 제약 | **Antrea·KR 내장 Calico에서는 미지원.** 커스텀 CNI에서 쓰려면 **KR 1.35 이상** |
 | 클러스터 | 신규 클러스터 대상 |
 
+### 🆕 VKr 1.37 부터 kube-proxy 도 애드온이다 🅑
+
+**VKS 3.8 + VKr 1.37** 부터 kubeadm 은 kube-proxy 를 설치하지 않습니다. 설치와 설정을 애드온 프레임워크가 처음부터 맡습니다 (2027-01-01 확인, [Managing KubeProxy as an Add-on](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-consumption/latest/managing-vsphere-kuberenetes-service-clusters-and-workloads/managing-add-ons-in-vks-clusters/managing-kubeproxy-as-an-addon.html)).
+
+| 항목 | VKr 1.36 이하 | VKr 1.37 이상 |
+|---|---|---|
+| 설치 주체 | kubeadm | 애드온 프레임워크 (`AddonInstall` 이 VKr 에 포함) |
+| 세부 설정 | 클러스터 변수 (추론) | `AddonConfig` 의 `mode`·`syncPeriod`·`conntrack.*` 등 |
+| 게스트 클러스터 ConfigMap | `kube-proxy` | `kube-proxy-config` |
+| 상태 확인 | `KubeProxyReconciled` 조건 | `AddonsReconciled` 조건에 합산 ([Check VKS Cluster Readiness](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-consumption/latest/managing-vsphere-kuberenetes-service-clusters-and-workloads/operating-tkg-service-clusters/check-tkg-cluster-readiness-using-kubectl.html)) |
+
+- 1.36 → 1.37 업그레이드 때 `AddonConfig` 가 없으면 기존 설정을 읽어 새 `AddonConfig` 에 옮겨 줍니다.
+- `mode` 는 `iptables`(기본) / `ipvs` / `nftables` 중에서 고릅니다.
+- ConfigMap 이름 `kube-proxy` 를 직접 읽는 점검 스크립트는 1.37 에서 깨질 수 있습니다 (추론).
+- ❓ **끄는 방법:** 새 애드온의 설정 표에는 `enabled` 항목이 없습니다. Cilium 3.7+ 문서는 여전히 클러스터 변수 `kubernetes.kubeProxyConfiguration.enabled: false` 로 끄라고 하므로 1.37 에서도 같은 방법으로 보이지만, 1.37 을 콕 집어 적은 문장은 찾지 못했습니다.
+
 ### 🔴 알려진 문제 — 「비활성화로 보이는데 계속 동작한다」
+
+> 🔄 이 문제는 **VKS 3.7.0 에만 해당하고 3.7.1 에서 수정**됐습니다 (2027-01-01 확인, VKS 3.7 Release Notes, 3.7.1 Fixed Issues). 아래 설명은 3.7.0 을 쓰거나 3.7.0 시절에 값을 바꾼 클러스터를 점검할 때 보세요. 「생성 시점에 명시한다」는 원칙은 변수가 immutable 이라 그대로입니다. 🅑
 
 클러스터 **생성 시** `kubernetes.kubeProxyConfiguration`을 명시하지 않으면, 생성 후에 `enabled` 플래그를 `false`로 바꾸는 것이 허용됩니다. 그런데 실제 kube-proxy는 계속 동작해서 **상태 표시와 실제 동작이 어긋납니다.** 🅑
 
@@ -334,6 +405,17 @@ kubectl -n kube-system exec ds/cilium -- cilium-dbg status | grep -i kubeproxy
 
 > 🔑 **설정값이 아니라 동작을 재세요.** `kubeProxyConfiguration.enabled: false`가 YAML에 있다는 건 「그렇게 요청했다」는 뜻이고, DaemonSet이 없고 Cilium이 KubeProxyReplacement를 보고하는 게 「그렇게 됐다」는 뜻입니다. 위 알려진 문제가 정확히 이 둘이 갈라지는 자리입니다.
 
+VKr 1.37 이상에서 kube-proxy 를 **켠** 클러스터는 애드온으로 관리되는지까지 봅니다 (2027-01-01 확인, [Configuring VKS Clusters with KubeProxy](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-consumption/latest/managing-vsphere-kuberenetes-service-clusters-and-workloads/provisioning-tkg-service-clusters/configuring-vks-clusters-with-kubeproxy.html)). 🅑
+
+```bash
+# Supervisor 쪽
+kubectl get clusteraddon <cluster-name>-kube-proxy -n <cluster-namespace>
+
+# 워크로드 클러스터 쪽
+kubectl get ds -n kube-system kube-proxy
+kubectl get cm -n kube-system kube-proxy-config
+```
+
 ### 6-3. 노드 간 통신 실동작
 
 방화벽 4개 포트가 실제로 열렸는지는 **파드를 띄워서** 확인합니다. 노드 A의 파드에서 노드 B의 파드로 통신이 되는지, `cilium-health` 상태가 모든 노드에서 ok인지 보세요. 🅞
@@ -347,7 +429,7 @@ kubectl -n kube-system exec ds/cilium -- cilium-dbg status | grep -i kubeproxy
 | **혼합 OS 클러스터가 Ready 안 됨** | Cilium이 **Windows를 지원하지 않아** Windows 워커가 Not Ready로 남음 | Windows 워커가 필요하면 다른 CNI를 쓰고, Cilium을 써야 하면 **Linux(Photon OS) 워커로만** 구성 |
 | **Istio 애드온 설치 실패** | 현재 Cilium 애드온 버전의 제약으로 **Istio 애드온과 Cilium CNI가 비호환** (v3.6.0+20260320 알려진 문제) | 서비스 메시가 필수면 CNI 선택을 다시 검토. Cilium 자체의 L7 프록시·Gateway API 컨트롤러가 일부를 대체할 수 있으나 동등물은 아님 |
 | **Cilium operator CrashLoopBackOff** (VKr 1.36) | kube-proxy 를 끈 VKS 3.7.0+·Cilium 1.19.4+ 클러스터에서 `gatewayAPI.enabled: true` 를 켜면, VKr 1.36 이 넣는 Gateway API v1.5.1 과 Cilium 1.19.4+ 가 맞지 않음 (v3.7.0+20260723 알려진 문제) | VKr 1.36+ 에서 이 기능을 쓰려면 [Broadcom 우회 절차](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-consumption/latest/managing-vsphere-kuberenetes-service-clusters-and-workloads/provisioning-tkg-service-clusters/create-a--cluster-using-the-cilium-cni-addon-package-for-vks/cilium-37.html)를 따름 |
-| kube-proxy 상태 불일치 | 생성 후 플래그 변경 허용 | 생성 시점에 명시 (5절 참조) |
+| kube-proxy 상태 불일치 (VKS 3.7.0) | 생성 후 플래그 변경 허용 | **VKS 3.7.1 에서 수정** (2027-01-01 확인). 생성 시점에 명시 (5절 참조) |
 | 업그레이드 중 멈춤 (VKS 3.7 이하) | 이전 VKr에서 남은 Antrea/Calico 고아 `AddonRelease`가 같은 버전으로 겹쳐 잘못된 쪽이 선택됨 | **VKS 3.8.0에서 수정** 🅑 (2026-11-03 확인). CNI를 바꿔 온 클러스터라면 3.8 이전엔 고아 리소스부터 확인 |
 
 > 🔄 **2026-11-03 재확인 (VKS 3.8 Release Notes):** 혼합 OS(Windows 워커) + Cilium 비호환은 3.8 알려진 문제에 **그대로 남아 있습니다.** Istio 비호환은 VKS Add-ons 릴리스 노트의 **v3.6.0+20260320 알려진 문제에만** 있고, 3.7.x·3.8 알려진 문제·해결 목록 어디에도 없습니다. 해결 공지도 없으므로 실제 설치로 확인하기 전까지는 비호환으로 가정합니다(추론).
@@ -365,6 +447,7 @@ kubectl -n kube-system exec ds/cilium -- cilium-dbg status | grep -i kubeproxy
 - [ ] 애드온 저장소 **v3.6.0+20260320 이상**이 Supervisor에 설치돼 있는가
 - [ ] **kube-proxy를 끌 것인가** — immutable, 생성 시점 결정 🔴
 - [ ] 쓰려는 Cilium 고급 기능이 kube-proxy 비활성화를 요구하는가
+- [ ] kube-proxy 를 끈다면 `AddonInstall` 에 **`package-install-destination: supervisor`** 어노테이션을 넣었는가 (VKS 3.7+)
 - [ ] 방화벽 **4개 포트**(2379-2380 / 8472 / 4240 / 4244)를 CP·워커에 각각 넣었는가
 - [ ] `AddonInstall`·`AddonConfig`에 **ownerReference / owned-for-deletion**을 걸었는가
 - [ ] **Windows 워커가 필요한가** — 필요하면 Cilium 불가
