@@ -260,7 +260,7 @@ slide(
       <span class="arg">selector:</span>
         <span class="arg">matchLabels:</span>
           <span class="arg">cluster.x-k8s.io/cluster-name:</span> &lt;cluster-name&gt;
-      <span class="arg">stopMatchingBehavior:</span> <span class="str">Retain</span></div>
+  <span class="arg">stopMatchingBehavior:</span> <span class="str">Retain</span></div>
           <div class="code"><span class="pr">$</span> <span class="cmd">kubectl</span> apply <span class="arg">-f</span> addoninstall-cilium.yaml
 <span class="pr">$</span> <span class="cmd">kubectl</span> get addoninstall &lt;cluster-name&gt;-cilium <span class="arg">-n</span> &lt;ns&gt;</div>
         </div>
